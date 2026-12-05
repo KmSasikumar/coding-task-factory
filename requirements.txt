@@ -1,0 +1,5 @@
+# Coding Task Factory — runtime dependencies.
+# Python 3.10+ (developed and tested on 3.12). The factory itself needs
+# only the standard library; Harbor is required for the validation stage.
+harbor==0.25.*
+pytest>=8

@@ -1,0 +1,8 @@
+[
+  "tests/test_factory_task_005.py::test_sections_group_options_in_help",
+  "tests/test_factory_task_005.py::test_sections_preserve_option_behaviour",
+  "tests/test_factory_task_005.py::test_no_sections_behaves_as_before",
+  "tests/test_factory_task_005.py::test_section_named_options_folds_into_default",
+  "tests/test_factory_task_005.py::test_section_reported_in_info_dict",
+  "tests/test_factory_task_005.py::test_multiple_sections_in_first_appearance_order"
+]
