@@ -1,0 +1,144 @@
+diff --git a/tests/test_factory_task_004.py b/tests/test_factory_task_004.py
+new file mode 100644
+index 0000000..0001f47
+--- /dev/null
++++ b/tests/test_factory_task_004.py
+@@ -0,0 +1,138 @@
++"""Feature tests for task_004: help sections for commands.
++
++These tests fail on the baseline (click 8.5.1, no sections) and pass
++with the reference solution. They are the fail_to_pass set for this task.
++"""
++
++import click
++from click.testing import CliRunner
++
++
++def _make_cli():
++    @click.group()
++    def cli():
++        """A tool."""
++
++    @cli.command()
++    def status():
++        """Show status."""
++
++    @cli.command(section="Admin")
++    def create_user():
++        """Create a user."""
++
++    @cli.command(section="Admin")
++    def delete_user():
++        """Delete a user."""
++
++    @cli.command(section="Reports")
++    def export():
++        """Export a report."""
++
++    return cli
++
++
++def test_sections_group_commands_in_help():
++    runner = CliRunner()
++    result = runner.invoke(_make_cli(), ["--help"])
++    assert result.exit_code == 0
++    assert "Commands:" in result.output
++    assert "Admin:" in result.output
++    assert "Reports:" in result.output
++    # Unsectioned commands stay under Commands.
++    commands_block = result.output.split("Commands:")[1].split("Admin:")[0]
++    assert "status" in commands_block
++    admin_block = result.output.split("Admin:")[1].split("Reports:")[0]
++    assert "create-user" in admin_block
++    assert "delete-user" in admin_block
++    assert "status" not in admin_block
++    reports_block = result.output.split("Reports:")[1]
++    assert "export" in reports_block
++
++
++def test_sections_preserve_command_behaviour():
++    runner = CliRunner()
++    cli = _make_cli()
++
++    @click.group()
++    def cli2():
++        pass
++
++    @cli2.command(section="Admin")
++    def serve():
++        click.echo("serving")
++
++    assert runner.invoke(cli2, ["serve"]).output == "serving\n"
++    assert runner.invoke(cli, ["status"]).exit_code == 0
++
++
++def test_no_sections_behaves_as_before():
++    @click.group()
++    def cli():
++        pass
++
++    @cli.command()
++    def serve():
++        """Serve."""
++
++    @cli.command()
++    def stop():
++        """Stop."""
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--help"])
++    assert result.exit_code == 0
++    assert "Commands:" in result.output
++    assert "Admin:" not in result.output
++    assert "serve" in result.output
++    assert "stop" in result.output
++
++
++def test_section_via_add_command():
++    @click.group()
++    def cli():
++        pass
++
++    @click.command()
++    def serve():
++        """Serve."""
++
++    cli.add_command(serve, section="Ops")
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--help"])
++    assert "Ops:" in result.output
++    assert "serve" in result.output.split("Ops:")[1]
++
++
++def test_section_named_commands_folds_into_default():
++    @click.group()
++    def cli():
++        pass
++
++    @cli.command(section="Commands")
++    def serve():
++        """Serve."""
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--help"])
++    assert result.output.count("Commands:") == 1
++    assert "serve" in result.output
++
++
++def test_hidden_commands_stay_hidden_in_sections():
++    @click.group()
++    def cli():
++        pass
++
++    @cli.command(section="Admin", hidden=True)
++    def secret():
++        """Secret."""
++
++    @cli.command(section="Admin")
++    def visible():
++        """Visible."""
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--help"])
++    assert "secret" not in result.output
++    assert "visible" in result.output

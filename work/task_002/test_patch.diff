@@ -1,0 +1,130 @@
+diff --git a/tests/test_factory_task_002.py b/tests/test_factory_task_002.py
+new file mode 100644
+index 0000000..c9c8ebc
+--- /dev/null
++++ b/tests/test_factory_task_002.py
+@@ -0,0 +1,124 @@
++"""Feature tests for task_002: command aliases.
++
++These tests fail on the baseline (click 8.5.1, no aliases) and pass with
++the reference solution. They are the fail_to_pass set for this task.
++"""
++
++import click
++import pytest
++from click.testing import CliRunner
++
++
++def _make_cli():
++    @click.group()
++    def cli():
++        pass
++
++    @cli.command(aliases=["run", "start"])
++    def serve():
++        click.echo("serving")
++
++    @cli.command()
++    def stop():
++        click.echo("stopped")
++
++    return cli
++
++
++def test_alias_invokes_command():
++    runner = CliRunner()
++    cli = _make_cli()
++    assert runner.invoke(cli, ["run"]).output == "serving\n"
++    assert runner.invoke(cli, ["start"]).output == "serving\n"
++    assert runner.invoke(cli, ["serve"]).output == "serving\n"
++
++
++def test_alias_not_listed_in_help():
++    runner = CliRunner()
++    result = runner.invoke(_make_cli(), ["--help"])
++    assert result.exit_code == 0
++    assert "serve" in result.output
++    assert "run" not in result.output
++    assert "start" not in result.output
++
++
++def test_alias_unknown_name_still_errors():
++    runner = CliRunner()
++    result = runner.invoke(_make_cli(), ["runn"])
++    assert result.exit_code == 2
++    assert "No such command 'runn'." in result.output
++
++
++def test_alias_colliding_with_command_name_rejected():
++    @click.group()
++    def cli():
++        pass
++
++    @cli.command()
++    def serve():
++        pass
++
++    with pytest.raises(ValueError, match="already in use"):
++
++        @cli.command(aliases=["serve"])
++        def other():
++            pass
++
++
++def test_alias_colliding_with_other_alias_rejected():
++    @click.group()
++    def cli():
++        pass
++
++    @cli.command(aliases=["go"])
++    def serve():
++        pass
++
++    with pytest.raises(ValueError, match="already in use"):
++
++        @cli.command(aliases=["go"])
++        def stop():
++            pass
++
++
++def test_alias_via_add_command():
++    @click.group()
++    def cli():
++        pass
++
++    @click.command()
++    def serve():
++        click.echo("serving")
++
++    cli.add_command(serve, aliases=["run"])
++    runner = CliRunner()
++    assert runner.invoke(cli, ["run"]).output == "serving\n"
++
++
++def test_alias_resolves_through_command_collection():
++    from click import CommandCollection
++
++    @click.group()
++    def source():
++        pass
++
++    @source.command(aliases=["run"])
++    def serve():
++        click.echo("serving")
++
++    collection = CommandCollection(sources=[source])
++    runner = CliRunner()
++    assert runner.invoke(collection, ["run"]).output == "serving\n"
++
++
++def test_alias_works_with_chained_group():
++    @click.group(chain=True)
++    def cli():
++        pass
++
++    @cli.command(aliases=["go"])
++    def serve():
++        click.echo("serving")
++
++    runner = CliRunner()
++    assert runner.invoke(cli, ["go"]).output == "serving\n"

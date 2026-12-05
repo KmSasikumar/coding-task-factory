@@ -158,14 +158,22 @@ add one catalog entry — no pipeline code changes needed.
 | task_005 reference + regression | **757 passed** (6 + 751), 7.92 s |
 | Leakage check (all 5) | **0 leaked lines** |
 | `harbor lint` (all 5) | **clean, exit 0, no warnings** |
+| Mutation runs (all 5, 5 Dec 2026 v2) | **all 5 mutants caught** — feature tests fail, regressions green (see `validation/evidence.json`, `mutation_runs`) |
 
 All runs above used the local editable install of the 8.5.1 clone with
 pytest 9.2.0. Full per-task numbers are in `validation/evidence.json`.
+Since 5 Dec 2026 the shipped pipeline (`./run.sh run`) reproduces these
+numbers itself: the v2 fixes (section 6.4) make the scratch-copy stages
+import the patched code, so the reference and mutation stages now execute
+through the pipeline instead of ad-hoc runs against the baseline clone.
 
 ### 6.2 What did NOT run, and why
 
-**Containerised Harbor nop/oracle runs and mutation runs have not
-executed on this host.** The build VM cannot start containers:
+**Only the containerised Harbor nop/oracle runs have not executed on
+this host.** Mutation runs execute locally (pure pytest, no containers)
+and all five mutants were caught on 5 Dec 2026 — see section 6.1 and
+`validation/evidence.json` (`mutation_runs`). The build VM cannot start
+containers:
 
 - Docker Engine 29.1.3 is installed and the daemon starts
   (`--bridge=none --iptables=false --storage-driver=vfs`), and image
@@ -188,12 +196,40 @@ executed on this host.** The build VM cannot start containers:
   same code path in both cases (`tests/test.sh` +
   `tests/compute_reward.py`); only the execution host differs.
 
-**What this means:** the oracle/nop rewards (expected 0.0 / 1.0) and
-the mutation-test outcomes are *predicted by the local runs above*,
-not yet demonstrated inside a container. They must be run once on a
-host with working Docker (`./run.sh run` does exactly that) before
-the submission is treated as fully validated. Nothing in this repo
-claims otherwise.
+**What this means:** the oracle/nop rewards (expected 0.0 / 1.0) are
+*predicted by the local runs above*, not yet demonstrated inside a
+container. They must be run once on a host with working Docker
+(`./run.sh run` does exactly that) before the submission is treated as
+fully validated. Nothing in this repo claims otherwise.
+
+### 6.4 v2 fixes (5 Dec 2026)
+
+An independent review of the submitted repo found four defects; all are
+fixed and verified locally (details in `validation/evidence.json`,
+`v2_fixes`):
+
+1. **Scorer guard.** `compute_reward.py` scored 1.0 when the regression
+   set was empty or matched nothing in the report. It now scores `null`
+   (task not scored) in that case. Verified with an 8-case unit check.
+2. **Per-run reward isolation.** The runner read the newest `reward.txt`
+   from one shared jobs directory, so a crashed run could pick up another
+   run's result. Each nop/oracle run now writes to its own
+   `jobs/<task>-<agent>/` directory.
+3. **Fresh-clone reproduction.** The generator read patches from a sibling
+   `../work/` directory that is not in the repo, and deleted the output
+   package before discovering a missing patch. The patches now ship in
+   `work/` inside the repo, the CLI prefers `repo/work/`, and inputs are
+   validated before any deletion. A fresh copy with no sibling `work/`
+   regenerates all five packages.
+4. **Scratch verification imported the wrong code.** The venv's click is an
+   editable install of the baseline clone, so pytest in the pipeline's
+   scratch copies imported the *unpatched* click and every reference run
+   failed (13 failed on task_003). The 3 Dec reference numbers were
+   measured with patches applied to the baseline clone in place, not
+   through the shipped pipeline. `apply_reference` and `mutate` now run
+   pytest with `PYTHONPATH=<scratch>/src`; the full pipeline reproduces
+   the 3 Dec reference counts exactly (790/121/831/147/757) and all five
+   mutants are caught.
 
 ### 6.3 Failure cases and manual fixes (from the build)
 
