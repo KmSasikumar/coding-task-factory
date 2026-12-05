@@ -24,7 +24,9 @@ Reward rules (participant guide):
   * 1.0 if every feature (fail_to_pass) test passes;
   * otherwise the share of passing feature tests;
   * a crash / no JUnit output is reported as reward null in the JSON
-    summary (environmental failure, not a 0.0).
+    summary (environmental failure, not a 0.0);
+  * null also when the regression set is empty or matches no test in
+    the report: a task with no regression checks is not scored.
 """
 
 from __future__ import annotations
@@ -161,6 +163,9 @@ Reward rules (participant guide):
   * else the share of passing fail_to_pass tests.
 A missing or unparsable JUnit file means the run crashed: reward.txt gets
 "null" and the summary records the environmental failure.
+An empty pass_to_pass set, or one that matches no test in the report,
+is also scored "null": a task with no regression checks is not scored,
+so a reference solution can never earn 1.0 on feature tests alone.
 """
 
 import json
@@ -252,6 +257,15 @@ def main(argv: list[str]) -> int:
         "failed": ptp_failed,
     }
 
+    if not pass_to_pass or ptp_total == 0:
+        summary["error"] = (
+            "no regression tests found or matched: pass_to_pass is empty "
+            "or matches nothing in the report; task not scored"
+        )
+        Path(reward_path).write_text("null", encoding="utf-8")
+        Path(summary_path).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        return 0
+
     if ptp_failed:
         reward = 0.0
     elif summary["fail_to_pass"]["passed"] == len(fail_to_pass):
@@ -299,6 +313,16 @@ README_MD = """# {name}
 
 def write_package(spec: FeatureSpec, work_root: Path, out_root: Path) -> Path:
     """Write one Harbor task package. Returns the task directory."""
+    # Validate the factory inputs BEFORE touching the existing package:
+    # a missing patch used to be discovered only after the old package
+    # had already been deleted.
+    work_dir = work_root / spec.task_id
+    for needed in ("solution.patch", "test_patch.diff"):
+        if not (work_dir / needed).is_file():
+            raise FileNotFoundError(
+                f"missing factory input: {work_dir / needed} "
+                f"(run from a checkout that includes work/)"
+            )
     task_dir = out_root / f"{spec.task_id}_{spec.slug}"
     if task_dir.exists():
         shutil.rmtree(task_dir)

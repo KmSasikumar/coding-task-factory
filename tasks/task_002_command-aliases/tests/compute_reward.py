@@ -10,6 +10,9 @@ Reward rules (participant guide):
   * else the share of passing fail_to_pass tests.
 A missing or unparsable JUnit file means the run crashed: reward.txt gets
 "null" and the summary records the environmental failure.
+An empty pass_to_pass set, or one that matches no test in the report,
+is also scored "null": a task with no regression checks is not scored,
+so a reference solution can never earn 1.0 on feature tests alone.
 """
 
 import json
@@ -100,6 +103,15 @@ def main(argv: list[str]) -> int:
         "passed": ptp_passed,
         "failed": ptp_failed,
     }
+
+    if not pass_to_pass or ptp_total == 0:
+        summary["error"] = (
+            "no regression tests found or matched: pass_to_pass is empty "
+            "or matches nothing in the report; task not scored"
+        )
+        Path(reward_path).write_text("null", encoding="utf-8")
+        Path(summary_path).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        return 0
 
     if ptp_failed:
         reward = 0.0
