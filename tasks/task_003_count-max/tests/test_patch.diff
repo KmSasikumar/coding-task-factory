@@ -1,0 +1,89 @@
+diff --git a/tests/test_factory_task_003.py b/tests/test_factory_task_003.py
+new file mode 100644
+index 0000000..612f3df
+--- /dev/null
++++ b/tests/test_factory_task_003.py
+@@ -0,0 +1,83 @@
++"""Feature tests for task_003: count options with max_count.
++
++These tests fail on the baseline (click 8.5.1, no max_count) and pass
++with the reference solution. They are the fail_to_pass set for this task.
++"""
++
++import click
++import pytest
++from click.testing import CliRunner
++
++
++def _make_cli(max_count):
++    @click.command()
++    @click.option("-v", "--verbose", count=True, max_count=max_count)
++    def cli(verbose):
++        click.echo(f"verbosity={verbose}")
++
++    return cli
++
++
++def test_count_up_to_max_is_accepted():
++    runner = CliRunner()
++    result = runner.invoke(_make_cli(3), ["-v", "-v", "-v"])
++    assert result.exit_code == 0
++    assert result.output == "verbosity=3\n"
++
++
++def test_count_above_max_is_an_error():
++    runner = CliRunner()
++    result = runner.invoke(_make_cli(3), ["-vvv", "-v"])
++    assert result.exit_code == 2
++    assert "was given 4 times" in result.output
++    assert "at most 3" in result.output
++
++
++def test_count_max_one_allows_a_single_flag():
++    runner = CliRunner()
++    cli = _make_cli(1)
++    assert runner.invoke(cli, ["-v"]).exit_code == 0
++    assert runner.invoke(cli, ["-vv"]).exit_code == 2
++
++
++def test_count_without_max_is_unlimited():
++    @click.command()
++    @click.option("-v", "--verbose", count=True)
++    def cli(verbose):
++        click.echo(f"verbosity={verbose}")
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["-vvvvvvv"])
++    assert result.exit_code == 0
++    assert result.output == "verbosity=7\n"
++
++
++def test_count_default_zero_still_works():
++    runner = CliRunner()
++    result = runner.invoke(_make_cli(2), [])
++    assert result.exit_code == 0
++    assert result.output == "verbosity=0\n"
++
++
++def test_max_count_without_count_rejected():
++    with pytest.raises(TypeError, match="only valid with 'count'"):
++
++        @click.command()
++        @click.option("--verbose", max_count=3)
++        def cli(verbose):
++            pass
++
++
++def test_max_count_must_be_positive():
++    with pytest.raises(ValueError, match="positive integer"):
++
++        @click.command()
++        @click.option("-v", count=True, max_count=0)
++        def cli(v):
++            pass
++
++
++def test_max_count_reported_in_info_dict():
++    opt = click.Option(["-v", "--verbose"], count=True, max_count=3)
++    assert opt.to_info_dict()["max_count"] == 3
++    assert click.Option(["-v"], count=True).to_info_dict()["max_count"] is None

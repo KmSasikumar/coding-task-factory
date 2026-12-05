@@ -1,0 +1,10 @@
+[
+  "tests/test_factory_task_002.py::test_alias_invokes_command",
+  "tests/test_factory_task_002.py::test_alias_not_listed_in_help",
+  "tests/test_factory_task_002.py::test_alias_unknown_name_still_errors",
+  "tests/test_factory_task_002.py::test_alias_colliding_with_command_name_rejected",
+  "tests/test_factory_task_002.py::test_alias_colliding_with_other_alias_rejected",
+  "tests/test_factory_task_002.py::test_alias_via_add_command",
+  "tests/test_factory_task_002.py::test_alias_resolves_through_command_collection",
+  "tests/test_factory_task_002.py::test_alias_works_with_chained_group"
+]

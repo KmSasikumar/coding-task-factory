@@ -1,0 +1,101 @@
+diff --git a/tests/test_factory_task_001.py b/tests/test_factory_task_001.py
+new file mode 100644
+index 0000000..ecd800d
+--- /dev/null
++++ b/tests/test_factory_task_001.py
+@@ -0,0 +1,95 @@
++"""Feature tests for task_001: Choice(allow_abbrev=True).
++
++These tests fail on the baseline (click 8.5.1, no allow_abbrev) and pass
++with the reference solution. They are the fail_to_pass set for this task.
++"""
++
++import enum
++
++import click
++from click.testing import CliRunner
++
++
++class Mode(enum.Enum):
++    FAST = "fast"
++    FULL = "full"
++
++
++def test_abbrev_unique_prefix_resolves():
++    choice = click.Choice(["start", "stop", "status"], allow_abbrev=True)
++    assert choice.convert("star", None, None) == "start"
++    assert choice.convert("sto", None, None) == "stop"
++    assert choice.convert("stat", None, None) == "status"
++
++
++def test_abbrev_exact_match_wins_over_prefix():
++    choice = click.Choice(["start", "start-all"], allow_abbrev=True)
++    assert choice.convert("start", None, None) == "start"
++    assert choice.convert("start-", None, None) == "start-all"
++
++
++def test_abbrev_ambiguous_prefix_errors():
++    choice = click.Choice(["start", "stop", "status"], allow_abbrev=True)
++
++    @click.command()
++    @click.option("--mode", type=choice)
++    def cli(mode):
++        click.echo(mode)
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--mode", "st"])
++    assert result.exit_code == 2
++    assert "ambiguous" in result.output
++    assert "'start'" in result.output
++    assert "'stop'" in result.output
++    assert "'status'" in result.output
++
++
++def test_abbrev_invalid_value_still_errors():
++    choice = click.Choice(["start", "stop", "status"], allow_abbrev=True)
++
++    @click.command()
++    @click.option("--mode", type=choice)
++    def cli(mode):
++        click.echo(mode)
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--mode", "xyz"])
++    assert result.exit_code == 2
++    assert "is not one of" in result.output
++
++
++def test_abbrev_disabled_by_default():
++    choice = click.Choice(["start", "stop", "status"])
++
++    @click.command()
++    @click.option("--mode", type=choice)
++    def cli(mode):
++        click.echo(mode)
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--mode", "star"])
++    assert result.exit_code == 2
++    assert "is not one of" in result.output
++
++
++def test_abbrev_composes_with_case_insensitive():
++    choice = click.Choice(["Start", "Stop"], case_sensitive=False, allow_abbrev=True)
++    assert choice.convert("STA", None, None) == "Start"
++    assert choice.convert("sto", None, None) == "Stop"
++
++
++def test_abbrev_works_with_enum_choices():
++    # Enum choices normalize to the member NAME, so abbreviations match
++    # the name's case unless case_sensitive=False.
++    choice = click.Choice(Mode, allow_abbrev=True)
++    assert choice.convert("FAS", None, None) is Mode.FAST
++    assert choice.convert("FUL", None, None) is Mode.FULL
++    folded = click.Choice(Mode, case_sensitive=False, allow_abbrev=True)
++    assert folded.convert("fas", None, None) is Mode.FAST
++
++
++def test_abbrev_reported_in_info_dict():
++    choice = click.Choice(["a", "b"], allow_abbrev=True)
++    assert choice.to_info_dict()["allow_abbrev"] is True
++    assert click.Choice(["a", "b"]).to_info_dict()["allow_abbrev"] is False

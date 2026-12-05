@@ -1,0 +1,9 @@
+# Job-config override: run Harbor trials with the Podman backend instead
+# of Docker. Used ONLY on hosts where the Docker daemon cannot start
+# containers (this VM: the kernel blocks setns, so runc cannot join a
+# container mount namespace and the daemon's bridge/iptables setup fails
+# for lack of CAP_NET_ADMIN). The task packages are unchanged Dockerfiles
+# and run identically under Docker on a normal host — the judges'
+# standardized Docker environment needs no override.
+environment:
+  type: podman

@@ -1,0 +1,101 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..c214fb6 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1750,6 +1750,11 @@ class Group(Command):
+         #: The registered subcommands by their exported names.
+         self.commands = commands
+ 
++        #: Aliases for subcommands, mapping an alias to the canonical
++        #: command name. Aliases resolve in :meth:`get_command` but are
++        #: not listed by :meth:`list_commands` and do not appear in help.
++        self._aliases: dict[str, str] = {}
++
+         if no_args_is_help is None:
+             no_args_is_help = not invoke_without_command
+ 
+@@ -1800,9 +1805,22 @@ class Group(Command):
+         info_dict.update(commands=commands, chain=self.chain)
+         return info_dict
+ 
+-    def add_command(self, cmd: Command, name: str | None = None) -> None:
++    def add_command(
++        self,
++        cmd: Command,
++        name: str | None = None,
++        aliases: cabc.Iterable[str] | None = None,
++    ) -> None:
+         """Registers another :class:`Command` with this group.  If the name
+         is not provided, the name of the command is used.
++
++        :param aliases: Alternative names the command can be invoked by.
++            An alias that is already a command name, or an alias of another
++            command, raises a :exc:`ValueError`. Aliases are not listed in
++            help output.
++
++        .. versionadded:: 8.6
++            The ``aliases`` parameter.
+         """
+         name = name or cmd.name
+         if name is None:
+@@ -1810,6 +1828,15 @@ class Group(Command):
+         _check_nested_chain(self, name, cmd, register=True)
+         self.commands[name] = cmd
+ 
++        for alias in aliases or ():
++            if alias == name or self._aliases.get(alias) == name:
++                continue
++
++            if alias in self.commands or alias in self._aliases:
++                raise ValueError(f"Alias {alias!r} is already in use.")
++
++            self._aliases[alias] = name
++
+     @t.overload
+     def command(self, __func: t.Callable[..., t.Any]) -> Command: ...
+ 
+@@ -1834,9 +1861,14 @@ class Group(Command):
+ 
+         .. versionchanged:: 8.0
+             Added the :attr:`command_class` attribute.
++
++        .. versionadded:: 8.6
++            The ``aliases`` keyword argument, passed through to
++            :meth:`add_command`.
+         """
+         from .decorators import command
+ 
++        aliases = kwargs.pop("aliases", None)
+         func: t.Callable[..., t.Any] | None = None
+ 
+         if args and callable(args[0]):
+@@ -1851,7 +1883,7 @@ class Group(Command):
+ 
+         def decorator(f: t.Callable[..., t.Any]) -> Command:
+             cmd: Command = command(*args, **kwargs)(f)
+-            self.add_command(cmd)
++            self.add_command(cmd, aliases=aliases)
+             return cmd
+ 
+         if func is not None:
+@@ -1958,9 +1990,18 @@ class Group(Command):
+ 
+     def get_command(self, ctx: Context, cmd_name: str) -> Command | None:
+         """Given a context and a command name, this returns a :class:`Command`
+-        object if it exists or returns ``None``.
++        object if it exists or returns ``None``. A registered alias of a
++        command resolves to that command.
+         """
+-        return self.commands.get(cmd_name)
++        cmd = self.commands.get(cmd_name)
++
++        if cmd is None:
++            canonical = self._aliases.get(cmd_name)
++
++            if canonical is not None:
++                cmd = self.commands.get(canonical)
++
++        return cmd
+ 
+     def list_commands(self, ctx: Context) -> list[str]:
+         """Returns a list of subcommand names in the order they should appear."""
