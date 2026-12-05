@@ -1,0 +1,119 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..d55964d 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -2926,6 +2926,9 @@ class Option(Parameter):
+                      in how it works but supports arbitrary number of
+                      arguments.
+     :param count: this flag makes an option increment an integer.
++    :param max_count: the maximum number of times a ``count`` option may
++        be given. Giving it more times is an error. Only valid together
++        with ``count=True``. Defaults to no limit.
+     :param allow_from_autoenv: if this is enabled then the value of this
+                                parameter will be pulled from an environment
+                                variable in case a prefix is defined on the
+@@ -2939,6 +2942,9 @@ class Option(Parameter):
+         ``bool``) are passed through unchanged instead of being stringified.
+         Previously, ``type=click.UNPROCESSED`` was required to preserve them.
+ 
++    .. versionadded:: 8.6
++        The ``max_count`` parameter.
++
+     .. versionchanged:: 8.2
+         ``envvar`` used with ``flag_value`` will always use the ``flag_value``,
+         previously it would use the value of the environment variable.
+@@ -2992,6 +2998,7 @@ class Option(Parameter):
+         flag_value: t.Any = UNSET,
+         multiple: bool = False,
+         count: bool = False,
++        max_count: int | None = None,
+         allow_from_autoenv: bool = True,
+         type: types.ParamType[t.Any] | t.Any | None = None,
+         help: str | None = None,
+@@ -3046,6 +3053,7 @@ class Option(Parameter):
+         # without reintroducing parallel "was it explicit?" tracking.
+         self.flag_value = flag_value
+         self.count = count
++        self.max_count = max_count
+         if count and self.default is UNSET:
+             self.default = 0
+ 
+@@ -3196,6 +3204,15 @@ class Option(Parameter):
+                 raise TypeError("'count' is not valid with 'multiple'.")
+             if self.is_flag:
+                 raise TypeError("'count' is not valid with 'is_flag'.")
++        if self.max_count is not None:
++            if not self.count:
++                raise TypeError("'max_count' is only valid with 'count'.")
++            if (
++                not isinstance(self.max_count, int)
++                or isinstance(self.max_count, bool)
++                or self.max_count < 1
++            ):
++                raise ValueError("'max_count' must be a positive integer.")
+ 
+     def to_info_dict(self) -> dict[str, t.Any]:
+         """
+@@ -3215,6 +3232,7 @@ class Option(Parameter):
+             is_flag=self.is_flag,
+             flag_value=self.flag_activation_value,
+             count=self.count,
++            max_count=self.max_count,
+             hidden=self.hidden,
+         )
+         return info_dict
+@@ -3692,7 +3710,25 @@ class Option(Parameter):
+             return value
+ 
+         # in the normal case, rely on Parameter.process_value
+-        return super().process_value(ctx, value)
++        value = super().process_value(ctx, value)
++
++        # Enforce the cap for ``count`` options.
++        if (
++            self.count
++            and self.max_count is not None
++            and isinstance(value, int)
++            and value > self.max_count
++        ):
++            opt = self.opts[0] if self.opts else self.name
++            raise UsageError(
++                _("Option {opt!r} was given {count} times, but accepts"
++                  " at most {max}.").format(
++                    opt=opt, count=value, max=self.max_count
++                ),
++                ctx=ctx,
++            )
++
++        return value
+ 
+ 
+ class Argument(Parameter):
+diff --git a/tests/test_info_dict.py b/tests/test_info_dict.py
+index 58babcc..4878793 100644
+--- a/tests/test_info_dict.py
++++ b/tests/test_info_dict.py
+@@ -24,6 +24,7 @@ HELP_OPTION = (
+         "is_flag": True,
+         "flag_value": True,
+         "count": False,
++        "max_count": None,
+         "hidden": False,
+     },
+ )
+@@ -61,6 +62,7 @@ NUMBER_OPTION = (
+         "is_flag": False,
+         "flag_value": None,
+         "count": False,
++        "max_count": None,
+         "hidden": False,
+     },
+ )
+@@ -202,6 +204,7 @@ HELLO_GROUP = (
+                 "is_flag": True,
+                 "flag_value": True,
+                 "count": False,
++                "max_count": None,
+                 "hidden": False,
+             },
+             id="Flag Option",

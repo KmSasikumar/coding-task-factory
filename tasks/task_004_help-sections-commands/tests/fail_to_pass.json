@@ -1,0 +1,8 @@
+[
+  "tests/test_factory_task_004.py::test_sections_group_commands_in_help",
+  "tests/test_factory_task_004.py::test_sections_preserve_command_behaviour",
+  "tests/test_factory_task_004.py::test_no_sections_behaves_as_before",
+  "tests/test_factory_task_004.py::test_section_via_add_command",
+  "tests/test_factory_task_004.py::test_section_named_commands_folds_into_default",
+  "tests/test_factory_task_004.py::test_hidden_commands_stay_hidden_in_sections"
+]

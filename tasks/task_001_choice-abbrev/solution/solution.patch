@@ -1,0 +1,104 @@
+diff --git a/src/click/types.py b/src/click/types.py
+index b6e98a9..acb1bee 100644
+--- a/src/click/types.py
++++ b/src/click/types.py
+@@ -332,11 +332,13 @@ if t.TYPE_CHECKING:
+     class ChoiceInfoDict(ParamTypeInfoDict, t.Generic[_ValueT_co]):
+         choices: tuple[_ValueT_co, ...]
+         case_sensitive: bool
++        allow_abbrev: bool
+ else:
+ 
+     class ChoiceInfoDict(ParamTypeInfoDict):
+         choices: tuple[t.Any, ...]
+         case_sensitive: bool
++        allow_abbrev: bool
+ 
+ 
+ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+@@ -352,6 +354,14 @@ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+ 
+     :param case_sensitive: Set to false to make choices case
+         insensitive. Defaults to true.
++    :param allow_abbrev: Set to true to accept a unique prefix of a
++        choice as an abbreviation of that choice. An exact match always
++        wins. If the given value is a prefix of more than one choice,
++        an error is raised listing the ambiguous matches. Defaults to
++        false.
++
++    .. versionadded:: 8.6
++        The ``allow_abbrev`` parameter.
+ 
+     .. versionchanged:: 8.4.0
+         Now generic in the choice value type. Parameterize with the type of
+@@ -373,15 +383,20 @@ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+     case_sensitive: bool
+ 
+     def __init__(
+-        self, choices: cabc.Iterable[_ValueT_co], case_sensitive: bool = True
++        self,
++        choices: cabc.Iterable[_ValueT_co],
++        case_sensitive: bool = True,
++        allow_abbrev: bool = False,
+     ) -> None:
+         self.choices = tuple(choices)
+         self.case_sensitive = case_sensitive
++        self.allow_abbrev = allow_abbrev
+ 
+     def to_info_dict(self) -> ChoiceInfoDict[_ValueT_co]:
+         return {
+             "choices": self.choices,
+             "case_sensitive": self.case_sensitive,
++            "allow_abbrev": self.allow_abbrev,
+             **super().to_info_dict(),
+         }
+ 
+@@ -469,11 +484,31 @@ class Choice(ParamType[_ValueT_co], t.Generic[_ValueT_co]):
+                 if normalized == normed_value
+             )
+         except StopIteration:
+-            self.fail(
+-                self.get_invalid_choice_message(value=value, ctx=ctx),
+-                param=param,
+-                ctx=ctx,
+-            )
++            pass
++
++        if self.allow_abbrev:
++            matches = [
++                original
++                for original, normalized in normalized_mapping.items()
++                if normalized.startswith(normed_value)
++            ]
++
++            if len(matches) == 1:
++                return matches[0]
++
++            if len(matches) > 1:
++                matches_str = ", ".join(repr(m) for m in matches)
++                self.fail(
++                    f"{value!r} is ambiguous, it matches {matches_str}.",
++                    param=param,
++                    ctx=ctx,
++                )
++
++        self.fail(
++            self.get_invalid_choice_message(value=value, ctx=ctx),
++            param=param,
++            ctx=ctx,
++        )
+ 
+     def get_invalid_choice_message(self, value: t.Any, ctx: Context | None) -> str:
+         """Get the error message when the given choice is invalid.
+diff --git a/tests/test_info_dict.py b/tests/test_info_dict.py
+index 58babcc..bd27b4d 100644
+--- a/tests/test_info_dict.py
++++ b/tests/test_info_dict.py
+@@ -113,6 +113,7 @@ HELLO_GROUP = (
+                 "name": "choice",
+                 "choices": ("a", "b"),
+                 "case_sensitive": True,
++                "allow_abbrev": False,
+             },
+             id="Choice ParamType",
+         ),

@@ -1,0 +1,10 @@
+[
+  "tests/test_factory_task_003.py::test_count_up_to_max_is_accepted",
+  "tests/test_factory_task_003.py::test_count_above_max_is_an_error",
+  "tests/test_factory_task_003.py::test_count_max_one_allows_a_single_flag",
+  "tests/test_factory_task_003.py::test_count_without_max_is_unlimited",
+  "tests/test_factory_task_003.py::test_count_default_zero_still_works",
+  "tests/test_factory_task_003.py::test_max_count_without_count_rejected",
+  "tests/test_factory_task_003.py::test_max_count_must_be_positive",
+  "tests/test_factory_task_003.py::test_max_count_reported_in_info_dict"
+]
