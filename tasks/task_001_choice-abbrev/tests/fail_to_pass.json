@@ -1,0 +1,10 @@
+[
+  "tests/test_factory_task_001.py::test_abbrev_unique_prefix_resolves",
+  "tests/test_factory_task_001.py::test_abbrev_exact_match_wins_over_prefix",
+  "tests/test_factory_task_001.py::test_abbrev_ambiguous_prefix_errors",
+  "tests/test_factory_task_001.py::test_abbrev_invalid_value_still_errors",
+  "tests/test_factory_task_001.py::test_abbrev_disabled_by_default",
+  "tests/test_factory_task_001.py::test_abbrev_composes_with_case_insensitive",
+  "tests/test_factory_task_001.py::test_abbrev_works_with_enum_choices",
+  "tests/test_factory_task_001.py::test_abbrev_reported_in_info_dict"
+]
