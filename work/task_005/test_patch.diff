@@ -1,0 +1,110 @@
+diff --git a/tests/test_factory_task_005.py b/tests/test_factory_task_005.py
+new file mode 100644
+index 0000000..1e220e2
+--- /dev/null
++++ b/tests/test_factory_task_005.py
+@@ -0,0 +1,104 @@
++"""Feature tests for task_005: help sections for options.
++
++These tests fail on the baseline (click 8.5.1, no option sections) and
++pass with the reference solution. They are the fail_to_pass set for this
++task.
++"""
++
++import click
++from click.testing import CliRunner
++
++
++def _make_cli():
++    @click.command()
++    @click.option("--host", default="localhost", help="Server host.")
++    @click.option("--port", default=8000, help="Server port.")
++    @click.option(
++        "--db-host", default="localhost", section="Database", help="Database host."
++    )
++    @click.option(
++        "--db-port", default=5432, section="Database", help="Database port."
++    )
++    @click.option(
++        "--db-name", default="app", section="Database", help="Database name."
++    )
++    def cli(host, port, db_host, db_port, db_name):
++        click.echo(f"{host}:{port} {db_host}:{db_port}/{db_name}")
++
++    return cli
++
++
++def test_sections_group_options_in_help():
++    runner = CliRunner()
++    result = runner.invoke(_make_cli(), ["--help"])
++    assert result.exit_code == 0
++    assert "Options:" in result.output
++    assert "Database:" in result.output
++    options_block = result.output.split("Options:")[1].split("Database:")[0]
++    assert "--host" in options_block
++    assert "--port" in options_block
++    assert "--db-host" not in options_block
++    db_block = result.output.split("Database:")[1]
++    assert "--db-host" in db_block
++    assert "--db-port" in db_block
++    assert "--db-name" in db_block
++    assert "--host" not in db_block
++
++
++def test_sections_preserve_option_behaviour():
++    runner = CliRunner()
++    result = runner.invoke(
++        _make_cli(),
++        ["--host", "example.com", "--db-name", "prod"],
++    )
++    assert result.exit_code == 0
++    assert result.output == "example.com:8000 localhost:5432/prod\n"
++
++
++def test_no_sections_behaves_as_before():
++    @click.command()
++    @click.option("--host", help="Host.")
++    @click.option("--port", help="Port.")
++    def cli(host, port):
++        pass
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--help"])
++    assert result.exit_code == 0
++    assert "Options:" in result.output
++    assert "Database:" not in result.output
++
++
++def test_section_named_options_folds_into_default():
++    @click.command()
++    @click.option("--host", section="Options", help="Host.")
++    def cli(host):
++        pass
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--help"])
++    assert result.output.count("Options:") == 1
++    assert "--host" in result.output
++
++
++def test_section_reported_in_info_dict():
++    opt = click.Option(["--db-host"], section="Database")
++    assert opt.to_info_dict()["section"] == "Database"
++    assert click.Option(["--host"]).to_info_dict()["section"] is None
++
++
++def test_multiple_sections_in_first_appearance_order():
++    @click.command()
++    @click.option("--a", section="Zeta", help="A.")
++    @click.option("--b", section="Alpha", help="B.")
++    @click.option("--c", section="Zeta", help="C.")
++    def cli(a, b, c):
++        pass
++
++    runner = CliRunner()
++    result = runner.invoke(cli, ["--help"])
++    assert result.output.index("Zeta:") < result.output.index("Alpha:")
++    zeta_block = result.output.split("Zeta:")[1].split("Alpha:")[0]
++    assert "--a" in zeta_block
++    assert "--c" in zeta_block
++    assert "--b" not in zeta_block

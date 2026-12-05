@@ -24,7 +24,10 @@ from .catalog import BY_ID, SPECS
 from .pipeline import Pipeline, run_all
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-WORK_ROOT = REPO_ROOT.parent / "work"
+# The captured patches ship inside the repo (work/); a sibling ../work
+# from the original build layout is still honoured as a fallback, so
+# older checkouts keep working.
+WORK_ROOT = REPO_ROOT / "work" if (REPO_ROOT / "work").is_dir() else REPO_ROOT.parent / "work"
 OUT_ROOT = REPO_ROOT / "tasks"
 
 

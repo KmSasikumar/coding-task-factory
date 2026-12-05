@@ -31,6 +31,7 @@ the reason, never as a fabricated pass.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -50,10 +51,15 @@ class StageResult:
     data: dict = field(default_factory=dict)
 
 
-def run_cmd(argv: list[str], cwd: Path | None = None, timeout: int = 1200) -> subprocess.CompletedProcess:
+def run_cmd(argv: list[str], cwd: Path | None = None, timeout: int = 1200,
+            env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    merged = None
+    if env is not None:
+        merged = dict(os.environ)
+        merged.update(env)
     return subprocess.run(
         argv, cwd=str(cwd) if cwd else None, capture_output=True,
-        text=True, timeout=timeout,
+        text=True, timeout=timeout, env=merged,
     )
 
 
@@ -106,10 +112,15 @@ class Pipeline:
                 if proc.returncode != 0:
                     return self._record("apply_reference", "fail",
                                         f"{patch} did not apply: {proc.stderr.strip()}")
+            # The venv's click is an editable install of the baseline clone,
+            # so without PYTHONPATH pytest would import the UNPATCHED click
+            # and the reference solution would appear to fail. Point the
+            # import at the patched scratch copy instead.
+            pytest_env = {"PYTHONPATH": str(scratch / "src")}
             proc = run_cmd(
                 [pytest_bin, *spec.fail_to_pass, *spec.pass_to_pass,
                  "-q", "-p", "no:cacheprovider"],
-                cwd=scratch, timeout=1800)
+                cwd=scratch, timeout=1800, env=pytest_env)
             tail = proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
             if proc.returncode != 0:
                 return self._record("apply_reference", "fail",
@@ -147,14 +158,18 @@ class Pipeline:
         # Docker daemon cannot start containers (see docs/TECHNICAL.md).
         # The task packages are unchanged Dockerfiles; the backend only
         # changes how the same containers are executed.
+        # Each run gets its own output directory: the reward is read only
+        # from that run's directory, so a crashed run can never pick up
+        # another run's (possibly stale) reward.txt.
         jobs_dir = self.repo_root / "validation" / "jobs"
         for agent, expected in (("nop", 0.0), ("oracle", 1.0)):
+            run_dir = jobs_dir / f"{spec.task_id}-{agent}"
             proc = run_cmd([
                 self.harbor_bin, "run", "-p", str(task_dir), "-a", agent,
-                "-k", "1", "-o", str(jobs_dir), "--no-delete", "-y",
+                "-k", "1", "-o", str(run_dir), "--no-delete", "-y",
                 "-c", str(self.repo_root / "harbor-podman.yaml"),
             ], timeout=1800)
-            reward = self._extract_reward(jobs_dir)
+            reward = self._extract_reward(run_dir)
             if reward is None:
                 out.append(self._record(f"validate_{agent}", "not_run",
                                         "no reward recorded; see harbor log",
@@ -170,9 +185,9 @@ class Pipeline:
         return out
 
     @staticmethod
-    def _extract_reward(jobs_dir: Path) -> float | None:
-        """Latest reward.txt under the jobs directory, if any."""
-        candidates = sorted(jobs_dir.rglob("reward.txt"), key=lambda p: p.stat().st_mtime)
+    def _extract_reward(run_dir: Path) -> float | None:
+        """Latest reward.txt under this run's own output directory, if any."""
+        candidates = sorted(run_dir.rglob("reward.txt"), key=lambda p: p.stat().st_mtime)
         if not candidates:
             return None
         text = candidates[-1].read_text(encoding="utf-8").strip()
@@ -196,10 +211,13 @@ class Pipeline:
                 apply_mutation(scratch, mutation)
             except ValueError as exc:
                 return self._record("mutate", "fail", str(exc))
+            # Same editable-install point as apply_reference: the mutant
+            # lives in the scratch copy, so pytest must import from there.
+            pytest_env = {"PYTHONPATH": str(scratch / "src")}
             feat = run_cmd([pytest_bin, *spec.fail_to_pass, "-q", "-p", "no:cacheprovider"],
-                           cwd=scratch, timeout=1800)
+                           cwd=scratch, timeout=1800, env=pytest_env)
             regr = run_cmd([pytest_bin, *spec.pass_to_pass, "-q", "-p", "no:cacheprovider"],
-                           cwd=scratch, timeout=1800)
+                           cwd=scratch, timeout=1800, env=pytest_env)
             if feat.returncode == 0:
                 return self._record("mutate", "fail",
                                     f"mutant {mutation.name}: feature tests still pass",

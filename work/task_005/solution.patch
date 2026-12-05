@@ -1,0 +1,136 @@
+diff --git a/src/click/core.py b/src/click/core.py
+index e4b6b57..cbbf3e6 100644
+--- a/src/click/core.py
++++ b/src/click/core.py
+@@ -1295,15 +1295,48 @@ class Command:
+ 
+     def format_options(self, ctx: Context, formatter: HelpFormatter) -> None:
+         """Writes all the options into the formatter if they exist."""
+-        opts = []
++        opts: list[tuple[str | None, tuple[str, str]]] = []
+         for param in self.get_params(ctx):
+             rv = param.get_help_record(ctx)
+             if rv is not None and not isinstance(param, Argument):
+-                opts.append(rv)
++                section = getattr(param, "section", None)
++
++                if section == _("Options"):
++                    section = None
++
++                opts.append((section, rv))
+ 
+         if opts:
+-            with formatter.section(_("Options")):
+-                formatter.write_dl(opts)
++            # Group options by their help section. Options without a
++            # section come first under "Options"; each named section
++            # follows in order of first appearance.
++            unsectioned = [rv for section, rv in opts if section is None]
++            sections: dict[str, list[tuple[str, str]]] = {}
++            section_order: list[str] = []
++
++            for section, rv in opts:
++                if section is None:
++                    continue
++
++                if section not in sections:
++                    sections[section] = []
++                    section_order.append(section)
++
++                sections[section].append(rv)
++
++            groups: list[tuple[str | None, list[tuple[str, str]]]] = [
++                (None, unsectioned)
++            ]
++            groups.extend((s, sections[s]) for s in section_order)
++
++            for section, group in groups:
++                if not group:
++                    continue
++
++                title = _("Options") if section is None else section
++
++                with formatter.section(title):
++                    formatter.write_dl(group)
+ 
+     def format_arguments(self, ctx: Context, formatter: HelpFormatter) -> None:
+         """Writes all arguments into the formatter, if at least one is documented.
+@@ -2904,6 +2937,8 @@ class Option(Parameter):
+     :param show_envvar: Controls if an environment variable should be
+         shown on the help page and error messages.
+         Normally, environment variables are not shown.
++    :param section: Heading the option is grouped under in the help
++        output. Options without a section are listed under "Options".
+     :param prompt: If set to ``True`` or a non empty string then the
+         user will be prompted for input. If set to ``True`` the prompt
+         will be the option name capitalized. A deprecated option cannot be
+@@ -2939,6 +2974,9 @@ class Option(Parameter):
+         ``bool``) are passed through unchanged instead of being stringified.
+         Previously, ``type=click.UNPROCESSED`` was required to preserve them.
+ 
++    .. versionadded:: 8.6
++        The ``section`` parameter.
++
+     .. versionchanged:: 8.2
+         ``envvar`` used with ``flag_value`` will always use the ``flag_value``,
+         previously it would use the value of the environment variable.
+@@ -2979,6 +3017,7 @@ class Option(Parameter):
+     show_default: bool | str | None
+     show_choices: bool
+     show_envvar: bool
++    section: str | None
+ 
+     def __init__(
+         self,
+@@ -2998,6 +3037,7 @@ class Option(Parameter):
+         hidden: bool = False,
+         show_choices: bool = True,
+         show_envvar: bool = False,
++        section: str | None = None,
+         deprecated: bool | str = False,
+         **attrs: t.Any,
+     ) -> None:
+@@ -3053,6 +3093,7 @@ class Option(Parameter):
+         self.show_default = show_default
+         self.show_choices = show_choices
+         self.show_envvar = show_envvar
++        self.section = section
+ 
+         # Phase 5: validate. Raises on illegal kwarg combinations.
+         self._validate(prompt, deprecated)
+@@ -3216,6 +3257,7 @@ class Option(Parameter):
+             flag_value=self.flag_activation_value,
+             count=self.count,
+             hidden=self.hidden,
++            section=self.section,
+         )
+         return info_dict
+ 
+diff --git a/tests/test_info_dict.py b/tests/test_info_dict.py
+index 58babcc..01a56ff 100644
+--- a/tests/test_info_dict.py
++++ b/tests/test_info_dict.py
+@@ -24,6 +24,7 @@ HELP_OPTION = (
+         "is_flag": True,
+         "flag_value": True,
+         "count": False,
++        "section": None,
+         "hidden": False,
+     },
+ )
+@@ -61,6 +62,7 @@ NUMBER_OPTION = (
+         "is_flag": False,
+         "flag_value": None,
+         "count": False,
++        "section": None,
+         "hidden": False,
+     },
+ )
+@@ -202,6 +204,7 @@ HELLO_GROUP = (
+                 "is_flag": True,
+                 "flag_value": True,
+                 "count": False,
++                "section": None,
+                 "hidden": False,
+             },
+             id="Flag Option",
